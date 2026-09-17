@@ -29,7 +29,7 @@ class CricketAnalytics:
             
             matches = self.df['match_id'].nunique()
             players = self.df['batsman'].nunique()
-            print(f"✅ Successfully loaded {len(self.df)} rows, {matches} matches, {players} players")
+            print(f" Successfully loaded {len(self.df)} rows, {matches} matches, {players} players")
             self._monitor_memory("After initialization")
             
         except MemoryError:
@@ -79,7 +79,7 @@ class CricketAnalytics:
             # Print actual columns for debugging
             print(f"CSV loaded with columns: {list(df.columns)}")
             print(f"DataFrame shape: {df.shape}")
-            print(f"✅ FULL DATASET LOADED: {len(df)} total rows!")
+            print(f" FULL DATASET LOADED: {len(df)} total rows!")
             
             # Force garbage collection after loading
             gc.collect()
@@ -258,10 +258,10 @@ class CricketAnalytics:
                 print(f"isBowlerWk creation error: {e}, using default values")
                 df['isBowlerWk'] = 0
             
-            print(f"✅ FULL Data preparation successful. Final shape: {df.shape}")
-            print(f"✅ Unique batsmen: {df['batsman'].nunique()}")
-            print(f"✅ Unique bowlers: {df['bowler'].nunique()}")
-            print(f"✅ Total matches: {df['match_id'].nunique()}")
+            print(f" FULL Data preparation successful. Final shape: {df.shape}")
+            print(f" Unique batsmen: {df['batsman'].nunique()}")
+            print(f" Unique bowlers: {df['bowler'].nunique()}")
+            print(f" Total matches: {df['match_id'].nunique()}")
             
             # Memory cleanup after data preparation
             gc.collect()
@@ -276,14 +276,14 @@ class CricketAnalytics:
     def get_batting_stats(self, min_innings=5, innings_filter=None):
         try:
             self._monitor_memory("Before batting stats")
-            print(f"🏏 Processing batting stats: min_innings={min_innings}, filter={innings_filter}")
+            print(f" Processing batting stats: min_innings={min_innings}, filter={innings_filter}")
             
             # Work on a copy
             df = self.df.copy()
             if innings_filter in [1,2]:
                 df = df[df['innings'] == innings_filter]
             
-            print(f"📊 Processing {len(df)} rows for batting analysis")
+            print(f" Processing {len(df)} rows for batting analysis")
             
             # CRITICAL FIX: Handle all data type issues
             # Convert categorical columns to strings
@@ -300,7 +300,7 @@ class CricketAnalytics:
             df['isSix'] = pd.to_numeric(df['isSix'], errors='coerce').fillna(0)
             df['isDot'] = pd.to_numeric(df['isDot'], errors='coerce').fillna(0)
             
-            print(f"✅ Data type conversion completed")
+            print(f" Data type conversion completed")
             
             # Calculate match-level scores for centuries/fifties
             try:
@@ -311,9 +311,9 @@ class CricketAnalytics:
                 fifties = batsman_match_scores.apply(lambda scores: sum(1 for s in scores if 50 <= s < 100))
                 highest_score = batsman_match_scores.apply(lambda scores: max(scores) if scores else 0)
                 
-                print(f"✅ Match-level aggregation completed")
+                print(f" Match-level aggregation completed")
             except Exception as e:
-                print(f"❌ Error in match aggregation: {e}")
+                print(f" Error in match aggregation: {e}")
                 # Fallback
                 hundreds = pd.Series(dtype=int)
                 fifties = pd.Series(dtype=int)
@@ -327,7 +327,7 @@ class CricketAnalytics:
                 fours = df.groupby('batsman')['isFour'].sum()
                 sixes = df.groupby('batsman')['isSix'].sum()
                 
-                print(f"✅ Basic aggregation completed - {len(runs)} batsmen found")
+                print(f" Basic aggregation completed - {len(runs)} batsmen found")
                 
                 # Calculate percentages and derived stats
                 dot_pct = df.groupby('batsman')['isDot'].sum() / balls * 100
@@ -363,15 +363,15 @@ class CricketAnalytics:
                     rpi_all_raw = runs / inns
                     rpi_all = pd.to_numeric(rpi_all_raw, errors='coerce').fillna(0)
                 except Exception as e:
-                    print(f"⚠️ RPI calculation error: {e}")
+                    print(f" RPI calculation error: {e}")
                     rpi_1 = pd.Series(0, index=runs.index)
                     rpi_2 = pd.Series(0, index=runs.index)
                     rpi_all = pd.to_numeric(runs / inns, errors='coerce').fillna(0)
                 
-                print(f"✅ Advanced statistics calculated")
+                print(f" Advanced statistics calculated")
                 
             except Exception as e:
-                print(f"❌ Error in main statistics: {e}")
+                print(f" Error in main statistics: {e}")
                 return pd.DataFrame(columns=['batsman', 'runs', 'innings', 'balls', 'SR'])
             
             # Create the final DataFrame
@@ -416,7 +416,7 @@ class CricketAnalytics:
                 stats = stats[stats['innings'] >= min_innings]
                 stats = stats.fillna(0).sort_values('runs', ascending=False).reset_index(drop=True)
                 
-                print(f"✅ Final batting stats: {len(stats)} players with {min_innings}+ innings")
+                print(f" Final batting stats: {len(stats)} players with {min_innings}+ innings")
                 
                 # Memory cleanup
                 del df, runs, balls, inns, fours, sixes, dot_pct, boundary_pct
@@ -425,11 +425,11 @@ class CricketAnalytics:
                 return stats
                 
             except Exception as e:
-                print(f"❌ Error creating final DataFrame: {e}")
+                print(f" Error creating final DataFrame: {e}")
                 return pd.DataFrame(columns=['batsman', 'runs', 'innings', 'balls', 'SR'])
                 
         except Exception as e:
-            print(f"❌ Critical error in batting stats: {e}")
+            print(f" Critical error in batting stats: {e}")
             import traceback
             traceback.print_exc()
             return pd.DataFrame(columns=['batsman', 'runs', 'innings', 'balls', 'SR'])
@@ -698,20 +698,33 @@ class CricketAnalytics:
             else:
                 result['role'] = 'batsman'
 
-            # Aggregate
-            agg = {'matches': max(bat_inn, bowl_inn)}
-            if bat_inn:
-                total_runs = sum(r['runs'] for r in result['batting'])
-                total_balls = sum(r['balls'] for r in result['batting'])
-                agg['runs'] = total_runs
-                agg['sr'] = round(total_runs * 100.0 / total_balls, 2) if total_balls else 0.0
-            if bowl_inn:
-                total_wkts = sum(r['wkts'] for r in result['bowling'])
-                total_balls_b = sum(r['balls'] for r in result['bowling'])
-                total_runs_b = sum(r['runs'] for r in result['bowling'])
-                overs_total = total_balls_b / 6.0
-                agg['wkts'] = total_wkts
-                agg['eco'] = round(total_runs_b / overs_total, 2) if overs_total else 0.0
+            # Aggregate should be calculated on ALL matches, not just last_n
+            agg = {'matches': 0, 'runs': 0, 'sr': 0.0, 'wkts': 0, 'eco': 0.0}
+            
+            try:
+                if 'bdf' in locals() and not bdf.empty:
+                    agg['matches'] = max(agg['matches'], bdf['match_id'].nunique())
+                    total_runs = int(bdf['runs_of_bat'].sum())
+                    total_balls = len(bdf)
+                    agg['runs'] = total_runs
+                    agg['sr'] = round(total_runs * 100.0 / total_balls, 2) if total_balls else 0.0
+            except Exception:
+                pass
+                
+            try:
+                if 'bwdf' in locals() and not bwdf.empty:
+                    agg['matches'] = max(agg['matches'], bwdf['match_id'].nunique())
+                    is_wk = bwdf[bwdf['isBowlerWk'] == 1]
+                    total_wkts = len(is_wk)
+                    # We need to count valid balls for economy (removing wides/no-balls isn't strictly necessary for a rough aggregate, but let's just sum total_run and count rows)
+                    total_balls_b = len(bwdf)
+                    total_runs_b = int(bwdf['total_run'].sum())
+                    overs_total = total_balls_b / 6.0
+                    agg['wkts'] = total_wkts
+                    agg['eco'] = round(total_runs_b / overs_total, 2) if overs_total else 0.0
+            except Exception:
+                pass
+
             result['aggregate'] = agg
         except Exception as e:
             print(f"get_player_form critical error for {player}: {e}")

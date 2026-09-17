@@ -1,3 +1,4 @@
+import json
 from flask import Flask, render_template, request, jsonify, session, send_from_directory
 from cricket_analytics_core import CricketAnalytics
 from entity_resolution_agent import EntityResolutionAgent
@@ -1638,3 +1639,31 @@ if __name__ == "__main__":
     # For local development only
     PORT = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=PORT, debug=True)
+
+from advanced_chatbot import AdvancedChatbotAgent
+
+@app.route("/chat")
+def chat_page():
+    league = request.args.get('league', 'ipl')
+    return render_template("chat.html", league=league)
+
+@app.route("/api/v1/chat", methods=["POST"])
+def api_chat():
+    data = request.json
+    league = data.get("league", "ipl")
+    messages = data.get("messages", [])
+    
+    analytics = get_analytics_for_league(league)
+    if not analytics:
+        return jsonify({"error": f"Dataset for {league} not loaded"}), 400
+        
+    with open("data/player_aliases.json", "r", encoding="utf-8") as f:
+        player_aliases = json.load(f)
+        
+    agent = AdvancedChatbotAgent(analytics, league, player_aliases)
+    try:
+        response = agent.chat(messages)
+        return jsonify(response)
+    except Exception as e:
+        app.logger.error(f"Chat error: {e}")
+        return jsonify({"error": str(e)}), 500

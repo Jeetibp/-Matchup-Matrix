@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card bg-dark bg-opacity-50 border-secondary">
+            <div class="card-body py-2">
+                <p class="mb-0 text-info">
+                    <i class="bi bi-info-circle"></i> 
+                    <strong>Dataset Active: {{ league | upper }}</strong><br>
+                    <small>The AI will exclusively pull statistics and insights from the currently selected league dataset. You can change this anytime using the global navigation dropdown.</small>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12 col-xl-8 mx-auto">
+        <div class="card bg-dark bg-opacity-10 border-secondary mb-4 shadow-sm" style="height: 600px; display: flex; flex-direction: column;">
+            <div class="card-header bg-dark border-secondary">
+                <h5 class="card-title mb-0"><i class="bi bi-robot text-primary"></i> Advanced RAG Assistant</h5>
+            </div>
+            
+            <div class="card-body overflow-auto" id="chat-window" style="flex-grow: 1;">
+                <!-- Chat messages will go here -->
+                <div class="mb-3 text-start">
+                    <div class="d-inline-block p-3 rounded bg-dark border border-secondary text-light">
+                        Hello! I am your advanced Cricket Analytics AI. Ask me about any player, matchup, or run a complex pandas query against the {{ league | upper }} dataset!
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card-footer bg-dark border-0 pt-3 pb-4 px-4">
+                <form id="chat-form" class="position-relative">
+                    <textarea id="chat-input" class="form-control bg-dark text-light shadow-sm" rows="1" style="resize: none; padding-right: 50px; border: 1px solid #495057; border-radius: 20px; overflow-y: hidden;" placeholder="Ask anything about the dataset... (Shift+Enter for new line)" required></textarea>
+                    <button type="submit" class="btn btn-primary rounded-circle position-absolute" id="chat-btn" style="right: 8px; bottom: 6px; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center;">
+                        <i class="bi bi-arrow-up-short fs-4"></i>
+                    </button>
+                </form>
+                <div class="text-center mt-2">
+                    <small class="text-secondary" style="font-size: 0.75rem;">AI can make mistakes. Always verify statistics against the Matchup Matrix tools.</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Template for Player Card Widget -->
+<template id="tpl-player-card">
+    <div class="card bg-dark bg-opacity-50 border-info mb-3 mt-2" style="max-width: 400px;">
+        <div class="card-header bg-info bg-opacity-10 border-info py-1">
+            <h6 class="mb-0 text-info"><i class="bi bi-person"></i> <span class="player-name"></span> Form</h6>
+        </div>
+        <div class="card-body py-2">
+            <p class="mb-1 small">
+                <strong>Batting:</strong> <span class="bat-stats"></span>
+            </p>
+            <p class="mb-0 small">
+                <strong>Bowling:</strong> <span class="bowl-stats"></span>
+            </p>
+        </div>
+    </div>
+</template>
+
+<!-- Template for Matchup Matrix Widget -->
+<template id="tpl-matchup">
+    <div class="card bg-dark bg-opacity-50 border-warning mb-3 mt-2" style="max-width: 500px;">
+        <div class="card-header bg-warning bg-opacity-10 border-warning py-1">
+            <h6 class="mb-0 text-warning"><i class="bi bi-lightning"></i> <span class="matchup-title"></span></h6>
+        </div>
+        <div class="card-body py-2 table-responsive">
+            <table class="table table-sm table-dark table-bordered mb-0 small text-center">
+                <thead>
+                    <tr>
+                        <th>Balls</th><th>Runs</th><th>Wickets</th><th>SR</th><th>Dots %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="balls"></td><td class="runs"></td><td class="wickets"></td><td class="sr"></td><td class="dots"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</template>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+    const league = "{{ league }}";
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
+    const chatWindow = document.getElementById('chat-window');
+    const chatBtn = document.getElementById('chat-btn');
+    
+    let messages = [];
+
+    function appendMessage(role, content, isHtml = false) {
+        const div = document.createElement('div');
+        div.className = `mb-3 ${role === 'user' ? 'text-end' : 'text-start'}`;
+        
+        let bubbleClass = role === 'user' ? 'bg-primary text-white' : 'bg-dark border border-secondary text-light';
+        
+        let finalContent = isHtml ? content : marked.parse(content);
+        
+        div.innerHTML = `
+            <div class="d-inline-block p-3 rounded text-start" style="max-width: 85%; ${role === 'user' ? 'background-color: var(--bs-primary); color: white;' : 'background-color: #212529; border: 1px solid #495057;'}">
+                ${finalContent}
+            </div>
+        `;
+        chatWindow.appendChild(div);
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+        return div;
+    }
+    
+    function appendWidget(widget) {
+        if (widget.type === 'player_card' && widget.data) {
+            const tpl = document.getElementById('tpl-player-card').content.cloneNode(true);
+            tpl.querySelector('.player-name').textContent = widget.player;
+            const data = widget.data.aggregate || {};
+            tpl.querySelector('.bat-stats').textContent = data.runs ? `${data.runs}r (SR ${data.sr.toFixed(1)})` : 'N/A';
+            tpl.querySelector('.bowl-stats').textContent = data.wkts ? `${data.wkts}w (Eco ${data.eco.toFixed(1)})` : 'N/A';
+            chatWindow.appendChild(tpl);
+        }
+        else if (widget.type === 'matchup' && widget.data && widget.data.matchup_found) {
+            const tpl = document.getElementById('tpl-matchup').content.cloneNode(true);
+            tpl.querySelector('.matchup-title').textContent = `${widget.batsman} vs ${widget.bowler}`;
+            const data = widget.data;
+            tpl.querySelector('.balls').textContent = data.balls;
+            tpl.querySelector('.runs').textContent = data.runs;
+            tpl.querySelector('.wickets').textContent = data.wickets;
+            tpl.querySelector('.sr').textContent = data.strike_rate;
+            tpl.querySelector('.dots').textContent = `${data.dot_percentage}%`;
+            chatWindow.appendChild(tpl);
+        }
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+    }
+
+    chatInput.addEventListener('input', function() {
+        this.style.height = 'auto';
+        this.style.height = (this.scrollHeight) + 'px';
+        if (this.value === '') {
+            this.style.height = 'auto';
+        }
+    });
+
+    chatInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            chatForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        }
+    });
+
+    chatForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const text = chatInput.value.trim();
+        if(!text) return;
+        
+        appendMessage('user', text);
+        messages.push({"role": "user", "content": text});
+        chatInput.value = '';
+        chatInput.style.height = 'auto';
+        
+        chatBtn.disabled = true;
+        chatInput.disabled = true;
+        
+        const loadingDiv = document.createElement('div');
+        loadingDiv.className = 'mb-3 text-start';
+        loadingDiv.innerHTML = `<div class="d-inline-block p-2 rounded bg-dark border border-secondary text-secondary"><i class="spinner-border spinner-border-sm"></i> AI is thinking...</div>`;
+        chatWindow.appendChild(loadingDiv);
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+
+        try {
+            const response = await fetch('/api/v1/chat', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ league: league, messages: messages })
+            });
+            const data = await response.json();
+            
+            loadingDiv.remove();
+            
+            if(data.error) {
+                appendMessage('assistant', `**Error:** ${data.error}`);
+            } else {
+                appendMessage('assistant', data.text);
+                messages.push({"role": "assistant", "content": data.text});
+                
+                if (data.widgets && data.widgets.length > 0) {
+                    data.widgets.forEach(w => appendWidget(w));
+                }
+            }
+        } catch (error) {
+            loadingDiv.remove();
+            appendMessage('assistant', `**Error:** ${error.message}`);
+        }
+        
+        chatBtn.disabled = false;
+        chatInput.disabled = false;
+        chatInput.focus();
+    });
+</script>
+{% endblock %}

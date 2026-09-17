@@ -1,4 +1,4 @@
-﻿"""
+"""
 Generate player_aliases.json — league-wise structure.
   { "global": {...},  "ipl": {...}, "t20blast": {...}, ... }
 Run once: python generate_aliases.py
@@ -251,6 +251,19 @@ for league, names in league_players.items():
         if last in global_section: continue
         if last == player.lower(): continue
         league_sections[league][last] = player
+        
+    # Inject user-defined mappings from data/entity/*.json
+    entity_file = f"data/entity/{league}.json"
+    if os.path.exists(entity_file):
+        try:
+            with open(entity_file, "r", encoding="utf-8") as ef:
+                user_map = json.load(ef)
+                for csv_name, api_name in user_map.items():
+                    if api_name and str(api_name).strip():
+                        # We want the resolver to map: input api_name -> target csv_name
+                        league_sections[league][str(api_name).strip().lower()] = csv_name
+        except Exception as e:
+            print(f"  Failed to load {entity_file}: {e}")
 
 output = {
     "_note": "League-wise aliases. 'global' works for ALL leagues. Each league section covers that league only. Keys are lowercase. Re-run generate_aliases.py after adding new CSVs.",
